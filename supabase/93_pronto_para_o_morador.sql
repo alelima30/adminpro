@@ -67,15 +67,35 @@ with conf as (
                   'NENHUM — a tela de Reservas abre sem nada para reservar')
 
   union all
-  -- 7) Reserva de morador precisa de aprovação? Muda o volume de trabalho de
-  --    vocês no dia seguinte ao envio do link.
-  select 7, '7. reserva do morador exige aprovacao?',
-         coalesce((select case when coalesce(valor->>'exige_aprovacao','') in ('true','1')
-                               then 'SIM — cada reserva passa por voces'
-                               else 'NAO — entra confirmada direto' end
-                     from public.modulo_dados
-                    where condominio_id='APVC' and modulo='cfg_reservas'),
-                  '(sem configuracao de reservas)')
+  /* 7) Quais espaços exigem aprovação da administração.
+
+     A regra é POR ESPAÇO, não global: cada um tem a sua chave
+     disp_<espaco>_confmodo, com 'sempre', 'taxa' ou 'nunca' (e a chave
+     antiga disp_<espaco>_confirmar como reserva). A primeira versão desta
+     conferência procurava uma chave global 'exige_aprovacao', que o código
+     não usa -- e, não achando, respondia "não exige" por AUSÊNCIA. Numero
+     que responde por ausencia e pior do que numero nenhum.
+
+     A chave do espaço é o nome em minúsculas com tudo que não for letra ou
+     número virando '_'. Acento NÃO é removido, vira '_' também: "Salão de
+     festas" -> "sal_o_de_festas". É exatamente o que o aplicativo faz. */
+  select 7, '7. espacos que exigem aprovacao',
+         coalesce((
+           select string_agg(x.nome || ' (' || x.modo || ')', ', ' order by x.nome)
+             from (
+               select e.nome,
+                      coalesce(
+                        nullif(c.valor->>('disp_' || regexp_replace(lower(e.nome),'[^a-z0-9]','_','g') || '_confmodo'), ''),
+                        case when (c.valor->>('disp_' || regexp_replace(lower(e.nome),'[^a-z0-9]','_','g') || '_confirmar')) = 'true'
+                             then 'sempre' else 'nunca' end
+                      ) as modo
+                 from public.modulo_dados c,
+                      jsonb_array_elements_text(c.valor->'espacos') as e(nome)
+                where c.condominio_id='APVC' and c.modulo='cfg_reservas'
+                  and jsonb_typeof(c.valor->'espacos')='array'
+             ) x
+            where x.modo <> 'nunca'
+         ), 'NENHUM — toda reserva de morador entra CONFIRMADA direto')
 
   union all
   -- 8) Conteúdo nas telas que o morador vê junto com Reservas.
