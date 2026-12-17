@@ -1,0 +1,68 @@
+<!--
+  ============================================================================
+  E-MAIL DE REDEFINIÇÃO DE SENHA — AdminPro
+
+  Onde colar: painel do Supabase -> Authentication -> Emails (ou Email
+  Templates) -> "Reset Password" -> cole no corpo e troque o assunto para:
+
+      Redefinir sua senha - AdminPro
+
+  {{ .ConfirmationURL }} é o link que o Supabase troca pelo endereço real.
+  Não mexa nele. O resto é texto comum.
+
+  Por que vale a pena trocar: hoje chega "Reset your password", em inglês,
+  assinado pelo Supabase. Um morador que acabou de se cadastrar num sistema
+  do condomínio recebe isso e acha que é golpe -- não clica, ou marca como
+  spam. E quem marca como spam deixa de receber os avisos de reserva também.
+  ============================================================================
+-->
+<div style="margin:0;padding:24px 12px;background:#0D1629;font-family:'Segoe UI',system-ui,-apple-system,sans-serif">
+  <div style="max-width:480px;margin:0 auto;background:#1A2847;border:1px solid rgba(255,255,255,0.10);
+              border-radius:16px;padding:32px 28px;color:#EEF1F8">
+
+    <div style="text-align:center;font-size:24px;font-weight:800;letter-spacing:.5px;margin-bottom:6px">
+      Admin<span style="color:#E87722">Pro</span>
+    </div>
+    <div style="text-align:center;font-size:13px;color:#8A9BBB;margin-bottom:26px">
+      Gestão do seu condomínio
+    </div>
+
+    <div style="font-size:18px;font-weight:700;margin-bottom:12px">Redefinir sua senha</div>
+
+    <div style="font-size:14px;line-height:1.65;color:#C8D2E4">
+      Recebemos um pedido para criar uma nova senha da sua conta no AdminPro.
+      Clique no botão abaixo para escolher a senha que você vai usar a partir
+      de agora.
+    </div>
+
+    <div style="text-align:center;margin:26px 0">
+      <a href="{{ .ConfirmationURL }}"
+         style="display:inline-block;padding:14px 30px;border-radius:10px;
+                background:#E87722;color:#ffffff;text-decoration:none;
+                font-size:15px;font-weight:700">
+        Criar nova senha
+      </a>
+    </div>
+
+    <div style="font-size:12.5px;line-height:1.65;color:#8A9BBB">
+      O link vale por pouco tempo. Se expirar, é só pedir outro na tela de
+      entrada, em <b>&ldquo;Esqueci minha senha&rdquo;</b>.
+    </div>
+
+    <!-- Quem NÃO pediu precisa saber que não tem nada a fazer. Sem esta
+         frase, a pessoa liga para a administração achando que invadiram a
+         conta dela. -->
+    <div style="font-size:12.5px;line-height:1.65;color:#8A9BBB;margin-top:14px">
+      <b>Não foi você?</b> Ignore este e-mail. Sua senha atual continua
+      valendo e ninguém consegue entrar com este link sem acessar a sua
+      caixa de mensagens.
+    </div>
+
+    <div style="border-top:1px solid rgba(255,255,255,0.10);margin:24px 0 0;padding-top:16px;
+                font-size:11.5px;line-height:1.6;color:#4E6080;text-align:center">
+      Esta mensagem foi enviada automaticamente pelo AdminPro.<br>
+      Não é preciso responder.
+    </div>
+
+  </div>
+</div>

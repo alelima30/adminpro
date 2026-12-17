@@ -1432,6 +1432,11 @@ tbody tr:hover td{background:rgba(255,255,255,0.025);color:var(--text)}
   padding:20px;
 }
 .modal-ov.open{display:flex}
+/* Estes dois aparecem SOBRE a tela de login: um para pedir o link, outro
+   para definir a senha depois de chegar pelo e-mail. O .modal-ov comum vive
+   em z-index 999, abaixo do #login-screen (9999), entao abririam ATRAS dela
+   -- invisiveis, e a pessoa clicaria achando que o botao nao funciona. */
+#m-esqueci, #m-senha{ z-index:10000 }
 .modal{
   background:var(--ink-3);
   border:1px solid var(--border);
@@ -2918,10 +2923,10 @@ html.ambiente-ensaio body{padding-top:28px}
       </div>
 
       <button class="login-btn" onclick="doLogin()">Entrar no painel</button>
-      <p class="login-err" id="lerr">Credenciais inválidas. Tente novamente.</p>
+      <p class="login-err" id="lerr"></p>
 
       <p style="margin-top:14px;font-size:13px;text-align:center">
-        <a href="#" onclick="esqueciSenha();return false;" style="color:#7B90B5;text-decoration:none">Esqueci minha senha</a>
+        <a href="#" onclick="esqueciAbrir();return false;" style="color:#7B90B5;text-decoration:none">Esqueci minha senha</a>
       </p>
 
       <p style="margin-top:10px;font-size:13px;color:#7B90B5;text-align:center">
@@ -3089,6 +3094,13 @@ html.ambiente-ensaio body{padding-top:28px}
           <div class="sb-user-role">Administrador</div>
         </div>
       </div>
+      <!-- Trocar a senha sem precisar fingir que esqueceu. Antes o unico
+           caminho era o "Esqueci minha senha" da tela de login: para mudar
+           por vontade propria a pessoa tinha que sair, pedir um e-mail e
+           esperar o link. -->
+      <button class="logout-btn" onclick="senhaAbrirTrocar()"
+              style="margin-bottom:8px;background:none;border:1px solid rgba(255,255,255,0.14)">
+        <i class="fa-solid fa-key"></i> Alterar minha senha</button>
       <button class="logout-btn" onclick="doLogout()">← Sair do Portal</button>
       <!-- Aviso de autoria. Nao impede copia — nada impede, porque o
            navegador precisa receber o codigo para roda-lo. Serve para que
@@ -5476,6 +5488,95 @@ html.ambiente-ensaio body{padding-top:28px}
      entre os dois é o texto e as regras, não o caminho (colar → conferir →
      gravar). Dois modais iguais seriam duas chances de corrigir um e
      esquecer o outro. -->
+<!-- Senha: pedir o link, e definir a nova. Duas telas do sistema, no lugar
+     das caixinhas cinzas do navegador que havia antes. Fica fora do #app
+     porque a de definir senha aparece ANTES do login, quando a pessoa chega
+     pelo link do e-mail. -->
+<!-- Pedir o link de redefinicao. Tela propria: antes reaproveitava o campo
+     de e-mail do login e mandava "digite acima e clique de novo", o que
+     obriga a pessoa a entender a tela para conseguir pedir ajuda nela. -->
+<div class="modal-ov" id="m-esqueci" onclick="event.stopPropagation()">
+  <div class="modal" style="max-width:420px">
+    <div class="modal-head">
+      <div class="modal-title"><i class="fa-solid fa-envelope-open-text" style="color:var(--gold)"></i>
+        Esqueci minha senha</div>
+      <button class="modal-close-x" onclick="closeModal('m-esqueci')"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <div class="modal-body">
+      <div id="mesq-passo1">
+        <div style="font-size:12.5px;color:var(--text-2);line-height:1.6;margin-bottom:14px">
+          Informe o e-mail com que você entra no AdminPro. Enviamos um link
+          para você criar uma senha nova.
+        </div>
+        <div class="fg">
+          <label>Seu e-mail</label>
+          <input type="email" id="mesq-email" autocomplete="email" placeholder="voce@exemplo.com"
+                 onkeydown="if(event.key==='Enter'){event.preventDefault();esqueciEnviar();}">
+        </div>
+        <div id="mesq-erro" style="display:none;margin-top:12px;padding:11px 13px;border-radius:9px;
+             font-size:12.5px;line-height:1.55;background:rgba(224,82,82,0.12);
+             border:1px solid rgba(224,82,82,0.32);color:#ff9b9b"></div>
+      </div>
+
+      <div id="mesq-passo2" style="display:none;text-align:center;padding:6px 0">
+        <div style="font-size:38px;color:var(--green-l);margin-bottom:10px">
+          <i class="fa-solid fa-paper-plane"></i></div>
+        <div style="font-size:14px;font-weight:600;margin-bottom:8px">Link enviado</div>
+        <div style="font-size:12.5px;color:var(--text-2);line-height:1.65" id="mesq-ok-txt"></div>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-ghost" onclick="closeModal('m-esqueci')" id="mesq-voltar">Voltar ao login</button>
+      <button class="btn btn-gold" id="mesq-enviar" onclick="esqueciEnviar()">
+        <i class="fa-solid fa-paper-plane"></i> <span id="mesq-enviar-txt">Enviar link</span></button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-ov" id="m-senha" onclick="event.stopPropagation()">
+  <div class="modal" style="max-width:430px">
+    <div class="modal-head">
+      <div class="modal-title"><i class="fa-solid fa-key" style="color:var(--gold)"></i>
+        <span id="msen-titulo">Definir nova senha</span></div>
+      <button class="modal-close-x" id="msen-x" onclick="senhaFechar()"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <div class="modal-body">
+      <div id="msen-intro" style="font-size:12.5px;color:var(--text-2);line-height:1.6;margin-bottom:14px"></div>
+
+      <div class="fg">
+        <label id="msen-lb1">Nova senha</label>
+        <div style="position:relative">
+          <input type="password" id="msen-1" autocomplete="new-password"
+                 oninput="senhaAvaliar()" onkeydown="if(event.key==='Enter'){event.preventDefault();$('msen-2').focus();}"
+                 style="padding-right:44px">
+          <button type="button" onclick="senhaVerOcultar()" id="msen-olho"
+                  title="Mostrar ou ocultar a senha"
+                  style="position:absolute;right:6px;top:50%;transform:translateY(-50%);background:none;border:0;
+                         color:var(--text-3);cursor:pointer;padding:6px 8px;font-size:14px">
+            <i class="fa-solid fa-eye"></i></button>
+        </div>
+        <!-- As regras ficam a vista enquanto ela digita. Descobrir a regra
+             depois de errar e o que faz a pessoa tentar tres vezes e desistir. -->
+        <div id="msen-regras" style="font-size:11.5px;color:var(--text-3);margin-top:7px;line-height:1.7"></div>
+      </div>
+
+      <div class="fg" style="margin-top:4px">
+        <label>Repita a nova senha</label>
+        <input type="password" id="msen-2" autocomplete="new-password" oninput="senhaAvaliar()"
+               onkeydown="if(event.key==='Enter'){event.preventDefault();senhaSalvar();}">
+      </div>
+
+      <div id="msen-aviso" style="display:none;margin-top:12px;padding:11px 13px;border-radius:9px;
+           font-size:12.5px;line-height:1.55"></div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-ghost" id="msen-cancelar" onclick="senhaFechar()">Cancelar</button>
+      <button class="btn btn-gold" id="msen-ok" onclick="senhaSalvar()">
+        <i class="fa-solid fa-check"></i> <span id="msen-ok-txt">Salvar nova senha</span></button>
+    </div>
+  </div>
+</div>
+
 <div class="modal-ov" id="m-import" onclick="event.stopPropagation()">
   <div class="modal" style="max-width:720px">
     <div class="modal-head">
@@ -7553,18 +7654,6 @@ function showLoginErr(msg) {
   setTimeout(() => $('lerr').style.animation = '', 50);
 }
 
-async function esqueciSenha(){
-  var e = ($('le').value||'').trim();
-  if(!e){ showLoginErr('Digite seu e-mail no campo acima e clique de novo em "Esqueci minha senha".'); return; }
-  if(!SB){ showLoginErr('Serviço indisponível. Recarregue a página.'); return; }
-  var errEl = $('lerr');
-  if(errEl){ errEl.textContent='Enviando link de redefinição...'; errEl.style.display='block'; errEl.style.color='#7B90B5'; }
-  try{
-    var r = await SB.auth.resetPasswordForEmail(e, { redirectTo: window.location.href.split('#')[0] });
-    if(r.error){ showLoginErr('Erro: '+r.error.message); return; }
-    if(errEl){ errEl.textContent='Se este e-mail tiver cadastro, enviamos um link para redefinir a senha. Confira sua caixa de entrada (e o spam).'; errEl.style.display='block'; errEl.style.color='#28C882'; }
-  }catch(err){ showLoginErr('Erro: '+(err.message||err)); }
-}
 
 async function doLogin() {
   const e = $('le').value.trim();
@@ -7572,12 +7661,12 @@ async function doLogin() {
   const btn = document.querySelector('.login-btn');
   if (!e || !s) { showLoginErr('Preencha e-mail e senha.'); return; }
   if (btn) { btn.textContent = '⏳ Verificando...'; btn.disabled = true; }
-  if (!SB) { showLoginErr('⚠️ Servico indisponivel. Recarregue a pagina.'); if(btn){btn.textContent='Entrar no painel';btn.disabled=false;} return; }
+  if (!SB) { showLoginErr('⚠️ Serviço indisponível. Recarregue a página.'); if(btn){btn.textContent='Entrar no painel';btn.disabled=false;} return; }
   salvarExpiracao();
   const r = await SB.auth.signInWithPassword({ email:e, password:s });
   if (r.error) {
     const m = (r.error.message||'').toLowerCase();
-    showLoginErr( m.indexOf('invalid')>=0 ? 'Credenciais invalidas. Tente novamente.' : (r.error.message) );
+    showLoginErr( m.indexOf('invalid')>=0 ? 'E-mail ou senha incorretos. Tente novamente.' : (r.error.message) );
     if(btn){ btn.textContent='Entrar no painel'; btn.disabled=false; }
   }
   // sucesso -> onAuthStateChange cuida do resto
@@ -7642,9 +7731,9 @@ async function _aplicarSessao(session){
   try { const r = await SB.from('usuarios').select('*').eq('id', session.user.id).maybeSingle(); me = r.data; }
   catch(_){}
   if (btn) { btn.textContent = 'Entrar no painel'; btn.disabled = false; }
-  if (!me) { showLoginErr('Cadastro nao encontrado. Solicite acesso a administracao.'); await SB.auth.signOut(); _sessaoOcupada=false; return; }
-  if (me.status === 'pendente') { showLoginErr('⏳ Cadastro pendente de aprovacao.'); await SB.auth.signOut(); _sessaoOcupada=false; return; }
-  if (me.status && me.status !== 'ativo') { showLoginErr('🚫 Acesso bloqueado.'); await SB.auth.signOut(); _sessaoOcupada=false; return; }
+  if (!me) { showLoginErr('Cadastro não encontrado. Solicite seu acesso à administração.'); await SB.auth.signOut(); _sessaoOcupada=false; return; }
+  if (me.status === 'pendente') { showLoginErr('⏳ Seu cadastro está aguardando aprovação da administração.'); await SB.auth.signOut(); _sessaoOcupada=false; return; }
+  if (me.status && me.status !== 'ativo') { showLoginErr('🚫 Seu acesso está bloqueado. Fale com a administração.'); await SB.auth.signOut(); _sessaoOcupada=false; return; }
   _isSuper = !!me.super_admin;
   _condAtual = me.condominio_id || 'APVC';
   if(_isSuper){
@@ -7717,22 +7806,196 @@ if (SB){
     setTimeout(function(){ _aplicarSessao(session); }, 0);
   });
 
-// Fluxo de redefinicao de senha (usuario chegou pelo link do e-mail)
-async function _definirNovaSenha(){
-  var nova = prompt('Defina sua NOVA senha (mínimo 6 caracteres):');
-  if(nova===null) return;
-  nova = (nova||'').trim();
-  if(nova.length < 6){ alert('A senha precisa ter pelo menos 6 caracteres.'); return _definirNovaSenha(); }
-  var conf = prompt('Repita a nova senha:');
-  if(conf===null) return;
-  if(nova !== (conf||'').trim()){ alert('As senhas não conferem. Tente de novo.'); return _definirNovaSenha(); }
-  try{
-    var r = await SB.auth.updateUser({ password: nova });
-    if(r.error){ alert('Erro ao alterar a senha: '+r.error.message); return; }
-    alert('✓ Senha alterada com sucesso! Faça login com a nova senha.');
-    await SB.auth.signOut();
-  }catch(e){ alert('Erro: '+(e.message||e)); }
 }
+
+/* ══════════════════════════════════════════════════════════════════════
+   SENHA — pedir o link, definir a nova, e trocar quando quiser
+
+   Antes isto eram tres caixinhas cinzas do navegador (prompt). Funcionava,
+   mas num celular a pessoa ve uma janela do sistema operacional, sem nada
+   do AdminPro, logo depois de clicar num link que chegou por e-mail -- que
+   e exatamente a cara de um golpe. Quem desconfia, nao continua.
+   ══════════════════════════════════════════════════════════════════════ */
+
+var SENHA_MINIMO = 8;
+var _senhaModo = 'definir';   // 'definir' (veio do link) | 'trocar' (ja logado)
+
+function _msen(id){ return document.getElementById(id); }
+
+/* O que falta para a senha servir. Devolve as regras com o estado de cada
+   uma, para a tela mostrar enquanto a pessoa digita: descobrir a regra
+   DEPOIS de errar e o que faz tentar tres vezes e desistir. */
+function senhaRegras(nova, repetida){
+  var n = String(nova||'');
+  return [
+    { ok: n.length >= SENHA_MINIMO, texto: 'Pelo menos ' + SENHA_MINIMO + ' caracteres' },
+    { ok: /[a-zA-Z]/.test(n),       texto: 'Alguma letra' },
+    { ok: /[0-9]/.test(n),          texto: 'Algum número' },
+    { ok: n.length > 0 && n === String(repetida||''), texto: 'As duas iguais' },
+  ];
+}
+function senhaValida(nova, repetida){
+  return senhaRegras(nova, repetida).every(function(r){ return r.ok; });
+}
+
+function senhaAvaliar(){
+  var n = _msen('msen-1') ? _msen('msen-1').value : '';
+  var r = _msen('msen-2') ? _msen('msen-2').value : '';
+  var alvo = _msen('msen-regras');
+  if(alvo){
+    alvo.innerHTML = senhaRegras(n, r).map(function(x){
+      return '<div style="color:' + (x.ok ? 'var(--green-l)' : 'var(--text-3)') + '">'
+        + '<i class="fa-solid ' + (x.ok ? 'fa-circle-check' : 'fa-circle') + '" '
+        + 'style="font-size:' + (x.ok ? '11px' : '7px') + ';margin-right:7px"></i>'
+        + escU(x.texto) + '</div>';
+    }).join('');
+  }
+  var ok = _msen('msen-ok');
+  if(ok) ok.disabled = !senhaValida(n, r);
+}
+
+function senhaVerOcultar(){
+  var a = _msen('msen-1'), b = _msen('msen-2'), ic = _msen('msen-olho');
+  if(!a) return;
+  var mostrar = a.type === 'password';
+  a.type = mostrar ? 'text' : 'password';
+  if(b) b.type = a.type;
+  if(ic) ic.innerHTML = '<i class="fa-solid ' + (mostrar ? 'fa-eye-slash' : 'fa-eye') + '"></i>';
+}
+
+function _senhaAviso(texto, tipo){
+  var el = _msen('msen-aviso'); if(!el) return;
+  if(!texto){ el.style.display = 'none'; return; }
+  var erro = tipo !== 'ok';
+  el.style.background = erro ? 'rgba(224,82,82,0.12)' : 'rgba(40,200,130,0.12)';
+  el.style.border = '1px solid ' + (erro ? 'rgba(224,82,82,0.32)' : 'rgba(40,200,130,0.32)');
+  el.style.color = erro ? '#ff9b9b' : 'var(--green-l)';
+  el.innerHTML = texto;
+  el.style.display = '';
+}
+
+function _senhaAbrir(modo){
+  _senhaModo = modo;
+  ['msen-1','msen-2'].forEach(function(id){ if(_msen(id)){ _msen(id).value = ''; _msen(id).type = 'password'; } });
+  if(_msen('msen-olho')) _msen('msen-olho').innerHTML = '<i class="fa-solid fa-eye"></i>';
+  _senhaAviso('');
+
+  var definir = modo === 'definir';
+  _msen('msen-titulo').textContent = definir ? 'Criar sua nova senha' : 'Alterar minha senha';
+  _msen('msen-intro').innerHTML = definir
+    ? 'Você chegou pelo link que enviamos por e-mail. Escolha a senha que vai usar a partir de agora.'
+    : 'A senha nova passa a valer na hora. Você continua conectado neste aparelho.';
+  _msen('msen-ok-txt').textContent = definir ? 'Salvar e entrar' : 'Salvar nova senha';
+  /* Chegando pelo link nao ha "cancelar": a sessao de recuperacao ja esta
+     aberta, e fechar sem definir deixaria a pessoa numa tela a que ela nao
+     sabe voltar. Logada, cancelar e natural. */
+  _msen('msen-cancelar').style.display = definir ? 'none' : '';
+  _msen('msen-x').style.display = definir ? 'none' : '';
+
+  senhaAvaliar();
+  _msen('m-senha').classList.add('open');
+  try{ _sincronizarTravaRolagem(); }catch(_){}
+  setTimeout(function(){ try{ _msen('msen-1').focus(); }catch(_){} }, 120);
+}
+
+function senhaAbrirTrocar(){ _senhaAbrir('trocar'); }
+function senhaFechar(){ closeModal('m-senha'); }
+
+async function senhaSalvar(){
+  var n = _msen('msen-1').value, r = _msen('msen-2').value;
+  if(!senhaValida(n, r)){ _senhaAviso('A senha ainda não cumpre as regras acima.'); return; }
+  var botao = _msen('msen-ok');
+  botao.disabled = true;
+  var txt = _msen('msen-ok-txt').textContent;
+  _msen('msen-ok-txt').textContent = 'Salvando...';
+  try{
+    var res = await window.SB.auth.updateUser({ password: n });
+    if(res.error){
+      /* A mensagem do Supabase vem em ingles. Traduzimos as duas que
+         aparecem de verdade; o resto vai como veio, porque inventar texto
+         para erro desconhecido esconde a causa de quem for investigar. */
+      var m = String(res.error.message || '');
+      var amigavel =
+        /should be different|same as the old/i.test(m) ? 'A nova senha precisa ser diferente da anterior.' :
+        /session|expired|token/i.test(m) ? 'O link expirou. Peça um novo em "Esqueci minha senha".' :
+        'Não consegui alterar a senha: ' + escU(m);
+      _senhaAviso(amigavel);
+      return;
+    }
+    if(_senhaModo === 'definir'){
+      _senhaAviso('<b>Senha alterada.</b> Entre com ela agora.', 'ok');
+      setTimeout(async function(){
+        try{ window._saiuDeProposito = true; await window.SB.auth.signOut(); }catch(_){}
+        senhaFechar();
+      }, 1400);
+    } else {
+      _senhaAviso('<b>Senha alterada.</b> Ela já vale para os próximos acessos.', 'ok');
+      setTimeout(senhaFechar, 1600);
+    }
+  }catch(e){
+    _senhaAviso('Não consegui alterar a senha: ' + escU(e && e.message ? e.message : e));
+  }finally{
+    _msen('msen-ok-txt').textContent = txt;
+    botao.disabled = false;
+    senhaAvaliar();
+  }
+}
+
+/* Chegou pelo link do e-mail: o Supabase abre uma sessao de recuperacao e
+   avisa por PASSWORD_RECOVERY. */
+function _definirNovaSenha(){ _senhaAbrir('definir'); }
+
+/* ── Pedir o link ────────────────────────────────────────────────────── */
+
+function esqueciAbrir(){
+  var e = ($('le') && $('le').value || '').trim();
+  if(_msen('mesq-email')) _msen('mesq-email').value = e;   // aproveita o que ja digitou
+  if(_msen('mesq-passo1')) _msen('mesq-passo1').style.display = '';
+  if(_msen('mesq-passo2')) _msen('mesq-passo2').style.display = 'none';
+  if(_msen('mesq-erro')) _msen('mesq-erro').style.display = 'none';
+  if(_msen('mesq-enviar')) _msen('mesq-enviar').style.display = '';
+  if(_msen('mesq-voltar')) _msen('mesq-voltar').textContent = 'Voltar ao login';
+  _msen('m-esqueci').classList.add('open');
+  try{ _sincronizarTravaRolagem(); }catch(_){}
+  setTimeout(function(){ try{ _msen('mesq-email').focus(); }catch(_){} }, 120);
+}
+
+async function esqueciEnviar(){
+  var el = _msen('mesq-email'), erro = _msen('mesq-erro');
+  var e = (el && el.value || '').trim().toLowerCase();
+  var mostraErro = function(t){ if(erro){ erro.textContent = t; erro.style.display = ''; } };
+  if(erro) erro.style.display = 'none';
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e)){ mostraErro('Informe um e-mail válido.'); if(el) el.focus(); return; }
+  if(!window.SB){ mostraErro('Serviço indisponível. Recarregue a página.'); return; }
+
+  var botao = _msen('mesq-enviar');
+  botao.disabled = true;
+  _msen('mesq-enviar-txt').textContent = 'Enviando...';
+  try{
+    var r = await window.SB.auth.resetPasswordForEmail(e, { redirectTo: location.href.split('#')[0] });
+    /* Limite de envio e o unico erro que vale mostrar: ele diz a pessoa para
+       esperar, em vez de deixa-la clicando. Qualquer outro vira a mesma
+       confirmacao de sempre -- dizer "este e-mail nao existe" entregaria a
+       quem perguntasse quais enderecos tem conta no condominio. */
+    if(r.error && /rate|limit|too many/i.test(String(r.error.message||''))){
+      mostraErro('Muitas tentativas seguidas. Espere alguns minutos e tente de novo.');
+      return;
+    }
+    if(r.error) console.warn('reset senha', r.error.message);
+    _msen('mesq-passo1').style.display = 'none';
+    _msen('mesq-passo2').style.display = '';
+    _msen('mesq-ok-txt').innerHTML =
+      'Se <b>' + escU(e) + '</b> tiver cadastro no AdminPro, o link chega em instantes.<br><br>'
+      + 'Não achou? Veja a <b>caixa de spam</b>. O link vale por pouco tempo — '
+      + 'se expirar, é só pedir outro.';
+    _msen('mesq-enviar').style.display = 'none';
+    _msen('mesq-voltar').textContent = 'Fechar';
+  }catch(err){
+    mostraErro('Não consegui enviar agora. Verifique a internet e tente de novo.');
+  }finally{
+    botao.disabled = false;
+    _msen('mesq-enviar-txt').textContent = 'Enviar link';
+  }
 }
 
 /* ═══════════════════════════════════════════════════
@@ -10939,7 +11202,10 @@ function mShort(m){const[y,mo]=m.split('-');return new Date(y,+mo-1).toLocaleStr
 
 function popSel(selId,data,cur){
   const sel=$(selId); if(!sel) return;
-  const keys=Object.keys(data).sort().reverse();
+  /* data||{} : o modulo pode nao ter chegado. Sem isto, Object.keys(undefined)
+     estoura DENTRO de initApp -- e como initApp monta a tela inicial depois,
+     a pessoa entrava e nao via painel nenhum. */
+  const keys=Object.keys(data||{}).sort().reverse();
   sel.innerHTML='';
   keys.forEach(m=>{
     const o=document.createElement('option');
@@ -11060,7 +11326,14 @@ const fmt=v=>(v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 
 /* ═══════ INIT ═══════ */
 function initApp(){
+  /* Cada modulo se prepara por conta propria, e um deles falhar NAO pode
+     impedir a tela inicial de aparecer: o showPanel logo abaixo e o que
+     coloca a pessoa em algum lugar. Sem esta protecao, um unico modulo cujo
+     dado nao chegou deixava o portal aberto e vazio -- a pessoa entra e nao
+     ve tela nenhuma, sem nada escrito explicando. */
+  try{
   initLotes(); initFuncs(); initFin(); initManut(); initComun(); initPrev(); initRes(); initReg(); initInadimplencia(); initEncomendas();
+  }catch(e){ console.error('preparacao dos modulos (seguindo assim mesmo):', e); }
   const nivel = window._userNivel || 'morador';
   const permitidos = paineisPermitidos(nivel);
   const _mods = modulosVisiveis();
