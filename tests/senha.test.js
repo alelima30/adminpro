@@ -94,6 +94,39 @@ bloco('Trocar a senha sem fingir que esqueceu', () => {
     /onclick="esqueciAbrir\(\);return false;"/.test(src), true);
 });
 
+// ── O portal nao pode abrir vazio ─────────────────────────────────────
+bloco('Um modulo quebrado nao derruba a tela inicial', () => {
+  const src = lerFonte();
+  /* initApp prepara os modulos e SO DEPOIS chama showPanel, que e o que
+     coloca a pessoa em alguma tela. Sem protecao, um unico modulo cujo dado
+     nao chegou deixava o portal aberto e vazio: a pessoa entra e nao ve tela
+     nenhuma, sem nada escrito explicando. Achado auditando o login no
+     navegador -- initFin estourou em Object.keys(undefined). */
+  checa('a preparacao dos modulos e protegida',
+    /function initApp\(\)\{[\s\S]{0,620}try\{[\s\S]{0,400}initFin\(\)[\s\S]{0,420}catch\(e\)/.test(src), true);
+  checa('e showPanel vem depois, fora do try',
+    src.indexOf('catch(e){ console.error(\'preparacao dos modulos') < src.indexOf('showPanel(dest)'), true);
+  checa('popSel aceita modulo que nao chegou',
+    /Object\.keys\(data\|\|\{\}\)/.test(src), true);
+});
+
+// ── As mensagens do login ─────────────────────────────────────────────
+bloco('O login fala português', () => {
+  const src = lerFonte();
+  /* Sao as primeiras frases que 300 moradores vao ler do sistema. Estavam
+     sem acento ("invalidas", "nao encontrado", "aprovacao"). */
+  checa('senha errada', /E-mail ou senha incorretos/.test(src), true);
+  checa('sem cadastro', /Cadastro não encontrado\. Solicite seu acesso à administração/.test(src), true);
+  checa('aguardando aprovacao', /aguardando aprovação da administração/.test(src), true);
+  checa('bloqueado diz o que fazer', /bloqueado\. Fale com a administração/.test(src), true);
+  checa('nao sobrou texto sem acento',
+    /Credenciais invalidas|Cadastro nao encontrado|pendente de aprovacao|Servico indisponivel/.test(src), false);
+  /* O aviso nasce VAZIO no HTML: antes vinha com "Credenciais inválidas"
+     escrito, e qualquer leitura do elemento antes do primeiro erro devolvia
+     uma acusacao que ninguem tinha provocado. */
+  checa('o aviso nasce vazio', /<p class="login-err" id="lerr"><\/p>/.test(src), true);
+});
+
 console.log('\n' + '-'.repeat(50));
 if (falhas) { console.error('FALHARAM ' + falhas + ' DE ' + (ok + falhas)); process.exit(1); }
 console.log('TODOS OS TESTES PASSARAM (' + ok + ')');

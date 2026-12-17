@@ -2923,7 +2923,7 @@ html.ambiente-ensaio body{padding-top:28px}
       </div>
 
       <button class="login-btn" onclick="doLogin()">Entrar no painel</button>
-      <p class="login-err" id="lerr">Credenciais inválidas. Tente novamente.</p>
+      <p class="login-err" id="lerr"></p>
 
       <p style="margin-top:14px;font-size:13px;text-align:center">
         <a href="#" onclick="esqueciAbrir();return false;" style="color:#7B90B5;text-decoration:none">Esqueci minha senha</a>
@@ -7661,12 +7661,12 @@ async function doLogin() {
   const btn = document.querySelector('.login-btn');
   if (!e || !s) { showLoginErr('Preencha e-mail e senha.'); return; }
   if (btn) { btn.textContent = '⏳ Verificando...'; btn.disabled = true; }
-  if (!SB) { showLoginErr('⚠️ Servico indisponivel. Recarregue a pagina.'); if(btn){btn.textContent='Entrar no painel';btn.disabled=false;} return; }
+  if (!SB) { showLoginErr('⚠️ Serviço indisponível. Recarregue a página.'); if(btn){btn.textContent='Entrar no painel';btn.disabled=false;} return; }
   salvarExpiracao();
   const r = await SB.auth.signInWithPassword({ email:e, password:s });
   if (r.error) {
     const m = (r.error.message||'').toLowerCase();
-    showLoginErr( m.indexOf('invalid')>=0 ? 'Credenciais invalidas. Tente novamente.' : (r.error.message) );
+    showLoginErr( m.indexOf('invalid')>=0 ? 'E-mail ou senha incorretos. Tente novamente.' : (r.error.message) );
     if(btn){ btn.textContent='Entrar no painel'; btn.disabled=false; }
   }
   // sucesso -> onAuthStateChange cuida do resto
@@ -7731,9 +7731,9 @@ async function _aplicarSessao(session){
   try { const r = await SB.from('usuarios').select('*').eq('id', session.user.id).maybeSingle(); me = r.data; }
   catch(_){}
   if (btn) { btn.textContent = 'Entrar no painel'; btn.disabled = false; }
-  if (!me) { showLoginErr('Cadastro nao encontrado. Solicite acesso a administracao.'); await SB.auth.signOut(); _sessaoOcupada=false; return; }
-  if (me.status === 'pendente') { showLoginErr('⏳ Cadastro pendente de aprovacao.'); await SB.auth.signOut(); _sessaoOcupada=false; return; }
-  if (me.status && me.status !== 'ativo') { showLoginErr('🚫 Acesso bloqueado.'); await SB.auth.signOut(); _sessaoOcupada=false; return; }
+  if (!me) { showLoginErr('Cadastro não encontrado. Solicite seu acesso à administração.'); await SB.auth.signOut(); _sessaoOcupada=false; return; }
+  if (me.status === 'pendente') { showLoginErr('⏳ Seu cadastro está aguardando aprovação da administração.'); await SB.auth.signOut(); _sessaoOcupada=false; return; }
+  if (me.status && me.status !== 'ativo') { showLoginErr('🚫 Seu acesso está bloqueado. Fale com a administração.'); await SB.auth.signOut(); _sessaoOcupada=false; return; }
   _isSuper = !!me.super_admin;
   _condAtual = me.condominio_id || 'APVC';
   if(_isSuper){
@@ -11202,7 +11202,10 @@ function mShort(m){const[y,mo]=m.split('-');return new Date(y,+mo-1).toLocaleStr
 
 function popSel(selId,data,cur){
   const sel=$(selId); if(!sel) return;
-  const keys=Object.keys(data).sort().reverse();
+  /* data||{} : o modulo pode nao ter chegado. Sem isto, Object.keys(undefined)
+     estoura DENTRO de initApp -- e como initApp monta a tela inicial depois,
+     a pessoa entrava e nao via painel nenhum. */
+  const keys=Object.keys(data||{}).sort().reverse();
   sel.innerHTML='';
   keys.forEach(m=>{
     const o=document.createElement('option');
@@ -11323,7 +11326,14 @@ const fmt=v=>(v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 
 /* ═══════ INIT ═══════ */
 function initApp(){
+  /* Cada modulo se prepara por conta propria, e um deles falhar NAO pode
+     impedir a tela inicial de aparecer: o showPanel logo abaixo e o que
+     coloca a pessoa em algum lugar. Sem esta protecao, um unico modulo cujo
+     dado nao chegou deixava o portal aberto e vazio -- a pessoa entra e nao
+     ve tela nenhuma, sem nada escrito explicando. */
+  try{
   initLotes(); initFuncs(); initFin(); initManut(); initComun(); initPrev(); initRes(); initReg(); initInadimplencia(); initEncomendas();
+  }catch(e){ console.error('preparacao dos modulos (seguindo assim mesmo):', e); }
   const nivel = window._userNivel || 'morador';
   const permitidos = paineisPermitidos(nivel);
   const _mods = modulosVisiveis();
