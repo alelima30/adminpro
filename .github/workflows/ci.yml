@@ -60,7 +60,7 @@ jobs:
               echo "::error::$f falhou em $tz"; TZ=$tz node "$f"; exit 1; }
             done
           done
-          echo "Suite verde em todos os fusos testados.
+          echo "Suite verde em todos os fusos testados."
 
       - name: Assinaturas (a conta que vira nota fiscal)
         run: node tests/assinaturas.test.js
