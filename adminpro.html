@@ -6908,7 +6908,16 @@ function painelInicial(){
   // 'portaria' entra aqui porque nao esta em SB_GRUPOS (virou aba de
   // Reservas). Sem isto, quem so tem essa tela liberada entrava no sistema
   // e caia no Inicio, sem nada por onde chegar nela.
-  const ordem = ['dashboard','portaria','comunicados','eventos','infogerais','regulamento','assistente'];
+  /* 'reservas' logo depois de 'portaria': e a tela que o morador veio usar.
+
+     Antes ele caia em Comunicacao, que e a primeira da lista que o nivel
+     dele alcanca -- e, num condominio que ainda nao publica comunicado, a
+     primeira coisa que ele via era uma tela vazia. Quem abre o aplicativo
+     para marcar o salao nao devia ter que procurar onde se marca o salao.
+
+     Quem administra nao muda: 'dashboard' vem antes e continua ganhando. A
+     portaria tambem nao: 'portaria' vem antes de 'reservas'. */
+  const ordem = ['dashboard','portaria','reservas','comunicados','eventos','infogerais','regulamento','assistente'];
   ['paineis','administrativo','operacoes','sistema'].forEach(function(g){
     ((SB_GRUPOS[g]||{}).itens||[]).forEach(function(it){
       if(String(it.id).indexOf('__nav')!==0) ordem.push(it.id);

@@ -141,6 +141,68 @@ bloco('Módulo ligado continua abrindo normalmente', () => {
   checa('a tela abre', abriu, true);
 });
 
+// ── Onde cada um cai ao entrar ────────────────────────────────────────
+bloco('A primeira tela e a que a pessoa veio usar', () => {
+  /* O morador caia em Comunicacao -- a primeira da lista que o nivel dele
+     alcanca. Num condominio que ainda nao publica comunicado, a primeira
+     coisa que ele via era uma tela vazia. Quem abre o aplicativo para marcar
+     o salao nao devia ter que procurar onde se marca o salao. */
+  const TODOS = { dashboard:true, reservas:true, portaria:true, condominos:true,
+    unidades:true, localizacoes:true, classificacoes:true, encomendas:true,
+    comunicados:true, eventos:true, infogerais:true, regulamento:true,
+    procedimentos:true, configuracoes:true, usuarios:true };
+
+  /* ACESSO_PAINEIS e SB_GRUPOS sao const de topo, que o extrator nao alcanca.
+     Lidos do proprio fonte em vez de copiados: uma copia aqui envelheceria
+     em silencio no dia em que alguem acrescentasse uma tela la. */
+  const src = require('fs').readFileSync(
+    require('path').join(__dirname, '..', 'adminpro.html'), 'utf8');
+  const doFonte = (nome) => {
+    const m = src.match(new RegExp('const ' + nome + '\\s*=\\s*(\\{[\\s\\S]*?\\n\\});'));
+    if (!m) throw new Error('nao achei ' + nome + ' no fonte');
+    return eval('(' + m[1] + ')');
+  };
+  const ACESSO_PAINEIS = doFonte('ACESSO_PAINEIS');
+  const SB_GRUPOS = doFonte('SB_GRUPOS');
+  const MODULOS_SAAS = doFonte('MODULOS_SAAS');
+
+  const onde = (nivel, modulos, supMods) => {
+    const JANELA = { _userNivel: nivel };
+    const CACHE = {
+      saas_condominios: { APVC: { nome:'VC', status:'ativo', modulos: modulos || TODOS } },
+      supervisores: supMods ? { 'x@x': { modulos: supMods } } : {},
+    };
+    const api = carregar(
+      ['painelInicial', 'paineisPermitidos', 'modulosVisiveis', 'modulosAtivos',
+       'painelModulo', '_supervisorMods', '_telasExtras', '_telaExtra'],
+      Object.assign({}, RENDERS, {
+        window: JANELA, _condAtual: 'APVC', _isSuper: false,
+        ACESSO_PAINEIS, SB_GRUPOS, MODULOS_SAAS,
+        isSuperAdmin: () => false,
+        getSaasCondominios: () => CACHE.saas_condominios,
+        getCondominioAtual: () => 'APVC',
+        G: (k) => CACHE[k],
+        localStorage: { getItem: () => JSON.stringify({ nivel, email:'x@x' }), setItem: () => {} },
+      }),
+    );
+    return api.painelInicial();
+  };
+
+  checa('morador cai em Reservas', onde('morador'), 'reservas');
+
+  // Quem administra NAO muda: dashboard vem antes e continua ganhando.
+  checa('admin continua no Dashboard', onde('admin'), 'dashboard');
+  checa('gestor continua no Dashboard', onde('gestor'), 'dashboard');
+  // A portaria tambem nao: 'portaria' vem antes de 'reservas' na ordem.
+  checa('supervisor da portaria continua no Painel de Reservas',
+    onde('supervisor', TODOS, { portaria: true }), 'portaria');
+
+  /* Condominio que nao usa reservas: o morador cai no proximo da fila, em
+     vez de numa tela que o modulo dele nem tem. */
+  const semReservas = Object.assign({}, TODOS, { reservas:false, portaria:false });
+  checa('sem o modulo de reservas, cai no proximo', onde('morador', semReservas), 'comunicados');
+});
+
 console.log('\n' + '-'.repeat(50));
 if (falhas) { console.error('FALHARAM ' + falhas + ' DE ' + (ok + falhas)); process.exit(1); }
 console.log('TODOS OS TESTES PASSARAM (' + ok + ')');
