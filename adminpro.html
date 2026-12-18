@@ -13487,9 +13487,14 @@ async function marcarPagoReserva(id, pago){
   var antesPgto = all[i].pgto, antesData = all[i].dataPgto;
 
   all[i].pgto = pago ? 'pago' : 'pendente';
-  // Data de hoje ao confirmar; some ao desmarcar, senao fica uma data de
-  // pagamento em reserva que nao foi paga.
-  all[i].dataPgto = pago ? (antesData || new Date().toISOString().slice(0,10)) : '';
+  /* Data de hoje ao confirmar; some ao desmarcar, senao fica uma data de
+     pagamento em reserva que nao foi paga.
+
+     hojeLocal(), nao toISOString(): esta devolve a data em UTC. Em Brasilia
+     (UTC-3), pagamento confirmado depois das 21h era gravado com a data do
+     DIA SEGUINTE -- num registro financeiro, conferido depois contra
+     extrato. O resto do arquivo ja usava hojeLocal; so este ponto ficou. */
+  all[i].dataPgto = pago ? (antesData || hojeLocal()) : '';
   DB_CACHE['reservas']=all;
   try{ localStorage.setItem('apvc_reservas', JSON.stringify(all)); }catch(_){}
   try{ renderReservas(); }catch(_){}

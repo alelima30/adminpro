@@ -69,12 +69,20 @@ const reservaViolaRegraCom = (api, ...args) => api.reservaViolaRegra(...args);
    entao "ontem" para o teste era "hoje" para o sistema -- e testes de data
    passavam ou falhavam conforme a hora e o fuso de quem rodasse. Pior que a
    falha intermitente: no outro sentido, o teste passaria pelo motivo errado
-   e deixaria um defeito de verdade escondido. */
+   e deixaria um defeito de verdade escondido.
+
+   A correcao ficou so dentro de dataDaqui, e dois outros pontos do arquivo
+   continuaram chamando toISOString direto -- um deles derrubou o CI em
+   Pacific/Kiritimati (UTC+14), onde o dia local ja e o seguinte. Agora a
+   formatacao mora numa funcao so, e nao ha a segunda copia para esquecer. */
+function dataLocal(d) {
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0')
+       + '-' + String(d.getDate()).padStart(2, '0');
+}
 function dataDaqui(dias) {
   const d = new Date();
   d.setDate(d.getDate() + dias);
-  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0')
-       + '-' + String(d.getDate()).padStart(2, '0');
+  return dataLocal(d);
 }
 
 bloco('Antecedência mínima (ex.: salão exige 15 dias)', () => {
@@ -132,7 +140,10 @@ bloco('Dias da semana permitidos', () => {
   const api = montar(cfg, 'morador');
   const d = new Date(); d.setDate(d.getDate() + 1);
   while (d.getDay() === 0) d.setDate(d.getDate() + 1);   // garante que não é domingo
-  const naoDomingo = d.toISOString().slice(0, 10);
+  /* dataLocal, nao toISOString: a busca pelo "nao-domingo" acima anda em
+     dias LOCAIS, e converter o resultado para UTC no fim podia devolver
+     justamente um domingo -- era essa a falha em Kiritimati. */
+  const naoDomingo = dataLocal(d);
   checa('bloqueia dia não permitido', viola(api, 'Ginásio', naoDomingo, '14:00–15:00', 'A01', ''), true);
 });
 
@@ -1352,9 +1363,10 @@ bloco('Marcar pago / desmarcar', async () => {
   const CACHE = {};
   let RESPOSTA = { ok: true };
   const avisos = [];
-  const hoje = new Date().toISOString().slice(0, 10);
+  const hoje = dataLocal(new Date());
 
-  const api = carregar(['marcarPagoReserva'], {
+  // hojeLocal vai junto: marcarPagoReserva passou a carimbar por ela.
+  const api = carregar(['marcarPagoReserva', 'hojeLocal'], {
     G: () => CACHE.reservas,
     DB_CACHE: CACHE,
     localStorage: { setItem(){}, getItem: () => null },
