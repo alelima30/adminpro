@@ -13534,6 +13534,58 @@ function _relFiltradas(){
   return lista;
 }
 
+/* ── Quem pôs a reserva no sistema, e quando ──────────────────────────
+   Duas perguntas que não são a data da reserva, e que o sistema já sabia
+   responder sem nunca mostrar: registradoPor/registradoNivel são gravados
+   no ato de salvar, e criadoEm é carimbo do servidor (default now(), que o
+   app não envia nem consegue alterar).
+
+   Faltava no relatório. Sem isso, uma reserva lançada pela administração
+   era indistinguível de uma que o morador fez sozinho -- e quando alguém
+   reclamava de horário trocado não havia a quem perguntar, só a data do
+   evento, que não diz quando nem por quem a linha entrou.
+
+   _RES_PAPEL fica junto do cartão da reserva, mais abaixo; é var de topo,
+   já atribuída quando qualquer uma destas roda (todas partem de clique). */
+function resRegistroNome(r){ return String((r && r.registradoPor) || '').trim(); }
+/* O typeof não é zelo decorativo: _RES_PAPEL é var de topo declarada mais
+   abaixo no arquivo, e já aconteceu neste app de uma leitura adiantada
+   (popSel/initFin) derrubar a inicialização inteira e abrir o portal vazio.
+   Um relatório não pode ser o próximo a fazer isso. */
+function resRegistroPapel(r){
+  var papeis = (typeof _RES_PAPEL !== 'undefined' && _RES_PAPEL) || {};
+  return (r && papeis[r.registradoNivel]) || '';
+}
+function resRegistroQuando(r){ return _fmtDataHoraBR((r && r.criadoEm) || ''); }
+
+/* "Fulano (Administrador)" numa linha só. Vazio para reserva anterior a
+   este registro: não se inventa autor para o que ninguém assinou.
+
+   Aqui, ao contrário do cartão na tela, o morador que reservou sozinho
+   aparece pelo NOME, e não como "o próprio morador" -- quem lê cem linhas
+   de relatório precisa do nome em cada uma delas. */
+function resRegistroResumo(r){
+  var nome = resRegistroNome(r);
+  if(!nome) return '';
+  var papel = resRegistroPapel(r);
+  return nome + (papel ? ' (' + papel + ')' : '');
+}
+
+/* Célula "Registrado por": quem em cima, quando embaixo e menor. Duas
+   colunas separadas não caberiam ao lado das oito que já existem -- no CSV,
+   onde a largura não custa nada, elas vão separadas mesmo.
+
+   Reserva antiga sem autor ainda mostra a data: o carimbo do servidor
+   existe para todas, e dizer "autor não registrado" é mais honesto do que
+   um traço que se confunde com "ninguém olhou isso". */
+function _relCelRegistro(r, naTela){
+  var quem = resRegistroResumo(r), quando = resRegistroQuando(r);
+  if(!quem && !quando) return '—';
+  var ab = naTela ? '<span style="color:var(--text-3);font-size:11px">' : '<span class="qd">';
+  return (quem ? escHtml(quem) : ab + 'autor não registrado</span>')
+       + (quando ? '<br>' + ab + escHtml(quando) + '</span>' : '');
+}
+
 function renderRelatorios(){
   // popula seletor de espaços uma vez
   var sel=$('rel-espaco');
@@ -13547,9 +13599,9 @@ function renderRelatorios(){
   if($('rel-resumo')) $('rel-resumo').textContent=lista.length+' reserva(s) · Taxas: '+_relFmtMoeda(totalTaxa)+' · Pagas: '+_relFmtMoeda(totalPago);
   var el=$('rel-tabela'); if(!el) return;
   if(!lista.length){ el.innerHTML='<div style="padding:28px;text-align:center;color:var(--text-2)">Nenhuma reserva no filtro selecionado.</div>'; return; }
-  el.innerHTML='<table style="width:100%;border-collapse:collapse;font-size:12.5px;min-width:760px">'+
+  el.innerHTML='<table style="width:100%;border-collapse:collapse;font-size:12.5px;min-width:900px">'+
     '<thead><tr style="text-align:left;color:var(--text-3);text-transform:uppercase;font-size:11px;letter-spacing:0.5px">'+
-    '<th style="padding:8px">Data</th><th style="padding:8px">Horário</th><th style="padding:8px">Espaço</th><th style="padding:8px">Morador</th><th style="padding:8px">Unid.</th><th style="padding:8px">Status</th><th style="padding:8px">Taxa</th><th style="padding:8px">Pgto</th><th style="padding:8px"></th></tr></thead><tbody>'+
+    '<th style="padding:8px">Data</th><th style="padding:8px">Horário</th><th style="padding:8px">Espaço</th><th style="padding:8px">Morador</th><th style="padding:8px">Unid.</th><th style="padding:8px">Status</th><th style="padding:8px">Taxa</th><th style="padding:8px">Pgto</th><th style="padding:8px">Registrado por</th><th style="padding:8px"></th></tr></thead><tbody>'+
     lista.map(function(r){
       return '<tr style="border-top:1px solid var(--border)">'+
         '<td style="padding:8px;color:var(--gold);font-weight:600">'+_relFmtData(r.data)+'</td>'+
@@ -13560,12 +13612,17 @@ function renderRelatorios(){
         '<td style="padding:8px">'+(_REL_STATUS_LABEL[r.status]||r.status||'—')+'</td>'+
         '<td style="padding:8px">'+_relFmtMoeda(r.taxa)+'</td>'+
         '<td style="padding:8px">'+(r.pgto==='pago'?'Pago':r.pgto==='isento'?'Isento':'Pendente')+'</td>'+
+        '<td style="padding:8px;line-height:1.35">'+_relCelRegistro(r, true)+'</td>'+
         '<td style="padding:8px;text-align:right"><button class="btn btn-ghost btn-sm" onclick="imprimirComprovante('+r.id+')" title="Comprovante"><i class="fa-solid fa-receipt"></i></button></td>'+
         '</tr>';
     }).join('')+'</tbody></table>';
 }
 
-function _abrirImpressao(titulo, corpoHtml){
+/* paisagem: só para a tabela larga do relatório. O comprovante continua
+   retrato -- é meia folha, e deitado ficaria uma faixa de texto perdida no
+   meio do papel. A coluna "Registrado por" foi a décima da tabela; em pé,
+   as dez espremiam os nomes a ponto de quebrar cada um em três linhas. */
+function _abrirImpressao(titulo, corpoHtml, paisagem){
   var cond=((typeof getSaasCondominios==='function'?getSaasCondominios():{})||{})[_condAtual]||{};
   var logo=cond.logo||'';
   var nomeCond=cond.nome||'Condomínio';
@@ -13579,6 +13636,9 @@ function _abrirImpressao(titulo, corpoHtml){
     'th{background:#132040;color:#fff;text-align:left;padding:8px 10px;font-size:11px;text-transform:uppercase}'+
     'td{padding:7px 10px;border-bottom:1px solid #e2e6ee}'+
     'tr:nth-child(even) td{background:#f7f8fb}'+
+    // segunda linha da celula "Registrado por": a data/hora, discreta
+    '.qd{color:#6b7280;font-size:10.5px}'+
+    '.nw{white-space:nowrap}'+
     '.tot{margin-top:16px;font-size:13px;font-weight:700;color:#132040}'+
     '.rod{margin-top:28px;padding-top:12px;border-top:1px solid #ddd;font-size:11px;color:#999;text-align:center}'+
     '.rc{max-width:520px;border:1px solid #e2e6ee;border-radius:12px;padding:22px 26px}'+
@@ -13594,7 +13654,8 @@ function _abrirImpressao(titulo, corpoHtml){
     '.aceite .ev b{color:#132040;text-align:right;word-break:break-all;max-width:62%}'+
     '.aceite .ev b .docurl{display:block;font-weight:400;font-size:10.5px;color:#6b7280;margin-top:2px;word-break:break-all}'+
     '.aceite .obsv{margin-top:8px;font-size:11px;color:#8a6d3b;font-style:italic}'+
-    '@media print{body{margin:14mm}button{display:none}}';
+    '@media print{body{margin:14mm}button{display:none}}'+
+    (paisagem ? '@page{size:A4 landscape}' : '');
   var cab='<div class="cab">'+(logo?'<img src="'+logo+'">':'')+'<div><h1>'+nomeCond+'</h1><div class="sub">'+titulo+'</div></div></div>';
   var rod='<div class="rod">Gerado em '+new Date().toLocaleString('pt-BR')+' · AdminPro — Gestão de Reservas</div>';
   w.document.write('<!doctype html><html><head><meta charset="utf-8"><title>'+titulo+'</title><style>'+css+'</style></head><body>'+cab+corpoHtml+rod+'<scr'+'ipt>window.onload=function(){setTimeout(function(){window.print();},350);};</scr'+'ipt></body></html>');
@@ -13629,7 +13690,11 @@ function _csvCelula(v){
 function exportarReservasCSV(){
   var lista=_relFiltradas();
   if(!lista.length){ toast('Nenhuma reserva no filtro para exportar.'); return; }
-  var cols=['Data','Horario','Espaco','Morador','Unidade','Telefone','Finalidade','Status','Taxa','Caucao','Pagamento','Observacao'];
+  /* As tres ultimas colunas sao o REGISTRO: quem lancou, com que perfil e
+     quando. Vao no fim de proposito -- quem ja tem planilha montada em cima
+     deste CSV nao perde a forma dela, so ganha colunas a direita. */
+  var cols=['Data','Horario','Espaco','Morador','Unidade','Telefone','Finalidade','Status','Taxa','Caucao','Pagamento','Observacao',
+            'Registrado por','Perfil','Registrado em'];
   var esc=_csvCelula;
   var linhas=[cols.join(';')];
   lista.forEach(function(r){
@@ -13637,7 +13702,8 @@ function exportarReservasCSV(){
       _relFmtData(r.data), r.horario||'', r.espaco||'', r.nome||'', r.lote||'', r.tel||'', r.finalidade||'',
       _REL_STATUS_LABEL[r.status]||r.status||'', (parseFloat(r.taxa)||0).toFixed(2).replace('.',','),
       (parseFloat(r.caucao)||0).toFixed(2).replace('.',','),
-      (r.pgto==='pago'?'Pago':r.pgto==='isento'?'Isento':'Pendente'), r.obs||''
+      (r.pgto==='pago'?'Pago':r.pgto==='isento'?'Isento':'Pendente'), r.obs||'',
+      resRegistroNome(r), resRegistroPapel(r), resRegistroQuando(r)
     ].map(esc).join(';'));
   });
   // BOM para o Excel abrir com acentos corretos
@@ -13656,14 +13722,16 @@ function imprimirRelatorioReservas(){
   var totalTaxa=lista.reduce(function(s,r){return s+(parseFloat(r.taxa)||0);},0);
   var totalPago=lista.reduce(function(s,r){return s+(r.pgto==='pago'?(parseFloat(r.taxa)||0):0);},0);
   var linhas=lista.map(function(r){
-    return '<tr><td>'+_relFmtData(r.data)+'</td><td>'+escHtml(r.horario||'—')+'</td><td>'+escHtml(r.espaco||'—')+'</td><td>'+escHtml(r.nome||'—')+'</td><td>'+escHtml(r.lote||'—')+'</td><td>'+(_REL_STATUS_LABEL[r.status]||r.status||'—')+'</td><td>'+_relFmtMoeda(r.taxa)+'</td><td>'+(r.pgto==='pago'?'Pago':r.pgto==='isento'?'Isento':'Pendente')+
+    return '<tr><td>'+_relFmtData(r.data)+'</td><td>'+escHtml(r.horario||'—')+'</td><td>'+escHtml(r.espaco||'—')+'</td><td>'+escHtml(r.nome||'—')+'</td><td>'+escHtml(r.lote||'—')+'</td><td>'+(_REL_STATUS_LABEL[r.status]||r.status||'—')// nw: "R$ 150,00" partido em duas linhas no meio do valor nao se le.
+      +'</td><td class="nw">'+_relFmtMoeda(r.taxa)+'</td><td>'+(r.pgto==='pago'?'Pago':r.pgto==='isento'?'Isento':'Pendente')+
+      '</td><td>'+_relCelRegistro(r)+
       // Data/hora do aceite (carimbo do servidor). Na lista vai so a data,
       // para caber; o comprovante individual traz a prova completa.
       '</td><td>'+(r.chkTermo ? ('Aceito'+(r.criadoEm?(' '+(_fmtDataHoraBR(r.criadoEm)||'')):'')) : '—')+'</td></tr>';
   }).join('');
-  var corpo='<table><thead><tr><th>Data</th><th>Horário</th><th>Espaço</th><th>Morador</th><th>Unid.</th><th>Status</th><th>Taxa</th><th>Pgto</th><th>Termo</th></tr></thead><tbody>'+linhas+'</tbody></table>'+
+  var corpo='<table><thead><tr><th>Data</th><th>Horário</th><th>Espaço</th><th>Morador</th><th>Unid.</th><th>Status</th><th>Taxa</th><th>Pgto</th><th>Registrado por</th><th>Termo</th></tr></thead><tbody>'+linhas+'</tbody></table>'+
     '<div class="tot">Total de reservas: '+lista.length+' &nbsp;·&nbsp; Taxas: '+_relFmtMoeda(totalTaxa)+' &nbsp;·&nbsp; Pagas: '+_relFmtMoeda(totalPago)+'</div>';
-  _abrirImpressao('Relatório de Reservas', corpo);
+  _abrirImpressao('Relatório de Reservas', corpo, true);
 }
 
 /* Data e hora do aceite, formatada. Vem de criado_em — carimbo do
@@ -13726,7 +13794,12 @@ function _blocoAceiteTermo(r){
 function imprimirComprovante(id){
   var r=(G('reservas')||[]).find(function(x){return x.id===id;});
   if(!r){ toast('Reserva não encontrada.'); return; }
-  function lin(rot,val){ return '<div class="lin"><span>'+rot+'</span><b>'+(val||'—')+'</b></div>'; }
+  /* escHtml porque estes valores sao DIGITADOS: nome, finalidade e unidade
+     vem do formulario. Sem escapar, um nome com < ou > ja desmontava a
+     folha impressa -- e, no limite, punha marcacao alheia dentro da janela
+     de impressao. As outras tabelas desta tela ja escapavam; esta ficou
+     para tras. */
+  function lin(rot,val){ return '<div class="lin"><span>'+rot+'</span><b>'+(escHtml(val||'')||'—')+'</b></div>'; }
   var corpo='<div class="rc">'+
     '<div class="tit">Comprovante de Reserva</div>'+
     '<div style="font-size:12px;color:#888;margin-bottom:12px">Nº '+r.id+'</div>'+
@@ -13741,6 +13814,11 @@ function imprimirComprovante(id){
     lin('Taxa', _relFmtMoeda(r.taxa))+
     lin('Caução', _relFmtMoeda(r.caucao))+
     lin('Pagamento', r.pgto==='pago'?'Pago':r.pgto==='isento'?'Isento':'Pendente')+
+    /* Quem lancou e quando. No comprovante isto importa ainda mais do que
+       na lista: e o papel que vai junto numa reclamacao, e a primeira
+       pergunta ali costuma ser "quem marcou isso?". */
+    lin('Registrada por', resRegistroResumo(r))+
+    lin('Registrada em', resRegistroQuando(r))+
     _blocoAceiteTermo(r)+
     // Sem linhas de assinatura a mao: o aceite deste comprovante e
     // eletronico e esta provado no bloco acima (quem, quando, qual

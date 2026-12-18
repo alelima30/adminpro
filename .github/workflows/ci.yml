@@ -51,6 +51,9 @@ jobs:
       - name: Testes das telas de senha
         run: node tests/senha.test.js
 
+      - name: Testes do registro da reserva (quem lancou e quando)
+        run: node tests/registro.test.js
+
       # O runner roda em UTC. Teste que depende da hora local so quebra para
       # quem esta noutro fuso -- ou numa entrega de madrugada -- e a falha
       # parece defeito do sistema. Aqui a suite roda nos dois extremos do
