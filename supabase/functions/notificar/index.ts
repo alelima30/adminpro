@@ -5,7 +5,8 @@
 // Secrets (Supabase -> Project Settings -> Edge Functions -> Secrets):
 //   E-MAIL (Resend):
 //     RESEND_API_KEY   = re_xxxxxxxxxxxx
-//     EMAIL_FROM       = AdminPro <no-reply@seu-dominio.com>
+//     EMAIL_FROM       = AdminPro <nao-responda@adminprogestao.com.br>
+//                        (opcional; so para enviar de outro dominio verificado)
 //   WHATSAPP (Cloud API / Meta):
 //     WHATSAPP_TOKEN     = EAAG... (Access Token permanente do app da Meta)
 //     WHATSAPP_PHONE_ID  = 1234567890   (Phone Number ID)
@@ -108,7 +109,19 @@ async function enviarWhatsapp(to: string, message: string, tplName?: string, par
 // ── E-mail (Resend) ──
 async function enviarEmail(to: string, subject: string, message: string, html?: string) {
   const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY");
-  const EMAIL_FROM = Deno.env.get("EMAIL_FROM") ?? "AdminPro <onboarding@resend.dev>";
+  /* Padrao no dominio verificado do AdminPro, nao no endereco de teste do
+     Resend.
+
+     onboarding@resend.dev so entrega para o dono da conta. Com ele como
+     padrao, esquecer o segredo EMAIL_FROM nao dava erro nenhum: os avisos
+     continuavam "sendo enviados", chegavam para quem administra -- que e
+     quem testa -- e sumiam para todo o resto. Um defeito que se esconde
+     exatamente de quem poderia percebe-lo.
+
+     O remetente e da plataforma, nao de cada condominio: quem envia e o
+     AdminPro, em nome da administracao. Condominio que queira o proprio
+     dominio define o segredo. */
+  const EMAIL_FROM = Deno.env.get("EMAIL_FROM") ?? "AdminPro <nao-responda@adminprogestao.com.br>";
   if (!RESEND_API_KEY) return J({ error: "RESEND_API_KEY nao configurado nos Secrets." }, 500);
 
   const destinatarios = String(to).split(",").map((s) => s.trim()).filter(Boolean);
