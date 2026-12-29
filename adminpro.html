@@ -7635,14 +7635,85 @@ async function _saasCriarAdmin(cod, nomeCond, email, senha){
   }catch(e){ toast('⚠️ Erro ao criar o acesso: '+(e.message||e)); }
 }
 
-function saasExcluir(){
+/* Excluir um condomínio é a exclusão mais cara do sistema: leva junto,
+   por cascade, unidades, condôminos, reservas, localizações,
+   classificações, modulo_dados, assinaturas e cobranças.
+
+   Antes, este botão mandava o DELETE sem esperar resposta e jogava fora
+   o erro -- ele só chegava ao console. Então o condomínio sumia da tela,
+   o banco recusava calado, e ele voltava no recarregamento seguinte.
+   E a recusa não era rara: era o caso NORMAL. usuarios.condominio_id
+   aponta para condominios SEM "on delete cascade", e todo condomínio
+   nasce com a conta do administrador dele -- ou seja, o banco recusava
+   praticamente sempre.
+
+   Agora a conta é conferida antes, o DELETE é esperado, e o que o
+   servidor responder aparece na tela. */
+async function saasExcluir(){
   const cod=($('saas-cod').value||'').trim().toUpperCase();
+  if(!cod){ toast('⚠️ Escolha o condomínio primeiro.'); return; }
   if(cod==='APVC'){ toast('⚠️ O condomínio principal não pode ser excluído.'); return; }
-  if(!confirm('Excluir o condomínio '+cod+'?')) return;
-  const cs=getSaasCondominios(); delete cs[cod];
-  _excluirLinhaSB('saas_condominios', cod);
-  S('saas_condominios',cs);
-  saasFecharForm(); renderSaas();
+
+  const btn = $('saas-btn-excluir');
+  if(btn) btn.disabled = true;
+  try{
+    /* As contas de acesso travam a exclusão no banco. Perguntar primeiro,
+       e dizer QUAIS são, poupa a pessoa de um erro em código de Postgres. */
+    var contas = [];
+    /* window.SB nas DUAS pontas, nunca o SB solto: a checagem e o uso têm
+       de apontar para o mesmo objeto. É a mesma regra que S() já carrega
+       escrita, e quebrá-la aqui dava TypeError em vez de aviso. */
+    if(window.SB){
+      var r = await window.SB.from('usuarios').select('email,nivel').eq('condominio_id', cod);
+      if(r.error){
+        alert('Não consegui conferir as contas de acesso de '+cod+', então não vou arriscar a exclusão.\n\n'+r.error.message);
+        return;
+      }
+      contas = r.data || [];
+    }
+    if(contas.length){
+      var nomes = contas.slice(0,5).map(function(c){ return '• '+c.email+(c.nivel ? ' ('+c.nivel+')' : ''); }).join('\n');
+      alert('O condomínio '+cod+' tem '+contas.length+' conta(s) de acesso:\n\n'+nomes+
+            (contas.length>5 ? '\n• … e mais '+(contas.length-5) : '')+
+            '\n\nO banco não deixa excluir o condomínio enquanto elas existirem. '+
+            'Remova as contas primeiro (Authentication → Users, no Supabase) — '+
+            'apagar a conta de lá também libera o e-mail para ser usado de novo.');
+      return;
+    }
+
+    if(!confirm('Excluir o condomínio '+cod+'?\n\n'+
+                'Isto apaga junto as unidades, os condôminos, as reservas e todo o '+
+                'cadastro dele. Não tem desfazer.')) return;
+
+    /* Esperar a resposta: é ela que diz se houve exclusão. Só depois o
+       cache local pode mudar -- mexer antes era o que fazia o condomínio
+       "sumir" de uma tela que o banco nunca tinha mudado. */
+    var res = await _excluirLinhaSB('saas_condominios', cod);
+    if(!res || res.ok === false){
+      alert('O condomínio '+cod+' NÃO foi excluído.\n\nO servidor respondeu:\n'+
+            ((res && res.erro) || 'recusa sem mensagem.'));
+      return;
+    }
+
+    const cs=getSaasCondominios(); delete cs[cod];
+    S('saas_condominios',cs);
+    saasFecharForm(); renderSaas();
+
+    /* Um alert, e não um toast de 3 segundos: arquivos do Storage e
+       solicitações pendentes não têm chave estrangeira, nada os leva
+       junto, e quem acabou de excluir é a única pessoa que ainda sabe
+       que eles existiam. Toast sumiria antes de ser lido -- e dois
+       toasts seguidos nem apareceriam, porque o segundo substitui o
+       primeiro no mesmo elemento. */
+    alert('Condomínio '+cod+' excluído.\n\n'+
+          'Saíram junto: unidades, condôminos, reservas, localizações, '+
+          'classificações, dados dos módulos, assinatura e cobranças.\n\n'+
+          'NÃO saem sozinhos — confira no Supabase:\n'+
+          '• arquivos em privado/'+cod+'/ (Storage)\n'+
+          '• solicitações pendentes com esse código');
+  } finally {
+    if(btn) btn.disabled = false;
+  }
 }
 
 function showLoginErr(msg) {
