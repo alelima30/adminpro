@@ -8444,6 +8444,9 @@ function mresAbrirGerir(){
   try{ mresFecharNovaPessoa(); }catch(_){}
   if($('mres-gerir-uni')) $('mres-gerir-uni').textContent = uni;
   if($('mres-gerir-wrap')) $('mres-gerir-wrap').style.display = '';
+  // Painel reaberto nasce fechado: campo de outra vez, de outra unidade,
+  // apontaria para a linha errada desta lista.
+  _mresTelEdit = -1;
   mresRenderGerir();
 }
 function mresFecharGerir(){
@@ -8457,18 +8460,46 @@ function _mresGerirRotulo(p){
   return 'Conta no aplicativo';
 }
 
+/* Qual linha esta com o telefone aberto para edicao. -1 = nenhuma.
+
+   Enquanto a pessoa digita a lista NAO e redesenhada: redesenhar tiraria o
+   foco do campo a cada tecla. O valor e lido do DOM na hora de gravar. */
+var _mresTelEdit = -1;
+
 function mresRenderGerir(){
   var alvo = $('mres-gerir-lista'); if(!alvo) return;
   var lista = window._mresPessoas || [];
   if(!lista.length){ alvo.innerHTML = '<div style="font-size:12px;color:var(--text-3)">Nenhuma pessoa cadastrada nesta unidade.</div>'; return; }
 
   alvo.innerHTML = lista.map(function(p, i){
+    /* Linha em edicao: o campo toma o lugar das acoes. Nao se oferece
+       "excluir" ao lado de um campo aberto -- o clique errado ali custa
+       caro, e quem veio corrigir um numero nao esta de olho no vizinho. */
+    if(_mresTelEdit === i){
+      return '<div style="background:var(--ink-2);border:1px solid var(--gold);border-radius:9px;padding:8px 10px">'
+        + '<div style="font-size:13px;font-weight:600;margin-bottom:6px">' + escU(p.nome || '—') + '</div>'
+        + '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">'
+        + '<input type="text" id="mres-tel-edit" value="' + escU(p.tel || '') + '" placeholder="(11) 99999-9999" '
+        +   'inputmode="tel" style="flex:1 1 160px;min-width:0" '
+        +   'onkeydown="if(event.key===\'Enter\'){event.preventDefault();mresTelGravar(' + i + ');}'
+        +              'if(event.key===\'Escape\'){event.preventDefault();mresTelCancelar();}">'
+        + '<button type="button" class="btn btn-gold btn-sm" onclick="mresTelGravar(' + i + ')">Salvar</button>'
+        + '<button type="button" class="btn btn-ghost btn-sm" onclick="mresTelCancelar()">Cancelar</button>'
+        + '</div></div>';
+    }
+
     var acoes = '';
+    /* Só quem tem ficha no cadastro: a conta do aplicativo sem ficha guarda
+       o telefone noutra tabela, com outra permissão. Botão que falhasse ali
+       seria pior do que botão nenhum. */
+    if(p.cod){
+      acoes += '<button type="button" class="btn btn-ghost btn-sm" onclick="mresTelEditar('+i+')">Alterar telefone</button>';
+    }
     if(p.papel === 'proprietario' || p.papel === 'morador'){
-      acoes = '<button type="button" class="btn btn-ghost btn-sm" onclick="mresTirarDaUnidade('+i+')">Tirar da unidade</button>'
-            + '<button type="button" class="btn btn-ghost btn-sm" style="color:var(--red)" onclick="mresExcluirDoCadastro('+i+')">Excluir do cadastro</button>';
+      acoes += '<button type="button" class="btn btn-ghost btn-sm" onclick="mresTirarDaUnidade('+i+')">Tirar da unidade</button>'
+             + '<button type="button" class="btn btn-ghost btn-sm" style="color:var(--red)" onclick="mresExcluirDoCadastro('+i+')">Excluir do cadastro</button>';
     } else if(p.papel === 'dependente'){
-      acoes = '<button type="button" class="btn btn-ghost btn-sm" style="color:var(--red)" onclick="mresExcluirDependente('+i+')">Excluir dependente</button>';
+      acoes += '<button type="button" class="btn btn-ghost btn-sm" style="color:var(--red)" onclick="mresExcluirDependente('+i+')">Excluir dependente</button>';
     }
     /* A conta do aplicativo e a SEGUNDA fonte da lista. Sem bloquea-la, o
        antigo morador continua aparecendo aqui e reservando pela unidade,
@@ -8481,13 +8512,85 @@ function mresRenderGerir(){
       + '<div style="min-width:0;flex:1 1 180px">'
       + '<div style="font-size:13px;font-weight:600">' + escU(p.nome || '—') + '</div>'
       + '<div style="font-size:11px;color:var(--text-3)">' + _mresGerirRotulo(p)
+      /* O telefone a vista: quem abre este painel costuma estar conferindo
+         justamente ele, com a pessoa na frente. Sem mostrar, so se descobre
+         que esta errado -- ou que nao existe -- clicando em cada nome. */
+      // nowrap: sem ele o aviso quebrava entre "sem" e "telefone".
+      + ' · ' + (p.tel ? escU(p.tel) : '<span style="color:var(--red);white-space:nowrap">sem telefone</span>')
       + (p.temConta && p.papel !== 'app' ? ' · tem conta no app' : '') + '</div></div>'
       + '<div style="display:flex;gap:6px;flex-wrap:wrap">' + acoes + '</div></div>';
   }).join('');
 }
 
+/* ── Alterar o telefone sem passar por uma reserva ──────────────────────
+   Antes, corrigir um numero exigia abrir uma reserva e marcar a caixinha
+   "salvar no cadastro" -- ou sair dali e ir ate Condominos. Quem percebe o
+   telefone errado percebe nesta tela, com a pessoa na frente.
+
+   A lista ja trazia tel, cod e dep justamente para isto; faltava o botao. */
+function mresTelEditar(i){
+  var p = (window._mresPessoas||[])[i];
+  if(!p || !p.cod) return;
+  if(!mresPodeGerirPessoas()){ toast('⚠️ Seu perfil não pode alterar o cadastro.'); return; }
+  _mresTelEdit = i;
+  mresRenderGerir();
+  var campo = $('mres-tel-edit');
+  if(campo){ campo.focus(); campo.setSelectionRange(campo.value.length, campo.value.length); }
+}
+
+function mresTelCancelar(){
+  _mresTelEdit = -1;
+  mresRenderGerir();
+}
+
+async function mresTelGravar(i){
+  var p = (window._mresPessoas||[])[i];
+  if(!p || !p.cod) return;
+  var campo = $('mres-tel-edit'); if(!campo) return;
+  var novo = (campo.value||'').trim();
+
+  /* Mesma validacao do resto do sistema. Numero torto aqui nao da erro
+     nenhum na hora: so reaparece semanas depois, como lembrete que nunca
+     chegou -- e ai ninguem liga uma coisa a outra. */
+  var erro = _validarWhats(novo);
+  if(erro){ toast('⚠️ ' + erro); campo.focus(); return; }
+
+  if(novo === String(p.tel||'').trim()){ mresTelCancelar(); return; }
+
+  var botoes = campo.parentNode ? campo.parentNode.querySelectorAll('button') : [];
+  [].forEach.call(botoes, function(b){ b.disabled = true; });
+  campo.disabled = true;
+
+  // A gravacao em si (ficha do titular ou do dependente, com desfazer) ja
+  // existe e e usada pela caixinha da reserva. Uma copia daqui seria uma
+  // segunda regra para manter em dia.
+  var msg = await mresSalvarTelNoCadastro({ cod:p.cod, dep:p.dep, novo:novo, nome:p.nome||'' });
+
+  _mresTelEdit = -1;
+  var uni = ($('mres-lote') ? $('mres-lote').value : '').trim().toUpperCase();
+  _mresRecarregarPessoas(uni);
+
+  /* String vazia quer dizer que a ficha nao foi encontrada e NADA foi
+     gravado. Sem este ramo, o caminho de sucesso engolia esse caso e
+     anunciava uma gravacao que nao houve. */
+  if(!msg){ toast('⚠️ Não encontrei a ficha de ' + (p.nome||'') + ' para gravar o telefone.'); return; }
+  if(msg.indexOf('⚠️') >= 0){ toast(msg.trim()); return; }
+
+  /* O campo da reserva acompanha: se a pessoa corrigida e a que esta
+     selecionada, deixar o numero velho na tela faria a proxima reserva
+     sair com ele -- e a correcao teria sido so decorativa. */
+  var sel = $('mres-pessoa-sel');
+  if(sel && String(sel.value) === String(i) && $('mres-tel')){
+    $('mres-tel').value = novo;
+    try{ mresTelMudou(); }catch(_){}
+  }
+
+  toast('✓ Telefone de ' + (p.nome||'') + ' atualizado no cadastro.');
+}
+
 // Depois de qualquer mudanca: a lista da unidade tem de refletir o que ficou.
 function _mresRecarregarPessoas(uni){
+  _mresTelEdit = -1;
   try{ mresPreencherPessoas(uni); }catch(_){}
   try{ mresRenderGerir(); }catch(_){}
   try{ renderCondominos(); }catch(_){}
